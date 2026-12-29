@@ -104,15 +104,19 @@ if (!LIVE && process.env.STEPS === undefined) {
   const calls = fs.existsSync(callsLog) ? fs.readFileSync(callsLog, "utf8") : "";
   // A terminal is attached to Auth service (fake tmux), so:
   // key 2 = Migrations (errored): queue a select, then detach back to the TUI.
-  // key 5 = Docs site (running): switch the terminal in place.
-  // hold  = Auth service (blocked): already there, nothing to do.
+  // key 5 = Docs site (running): agent-deck switches the terminal.
+  // hold  = Auth service (blocked): the most urgent one.
   const expect = [
     ["press:2 did not select Migrations", "session focus 00000005-1700000005\n"],
     ["press:2 did not detach to the TUI", "tmux detach-client -t /dev/ttys001\n"],
-    ["press:5 did not switch to Docs site", "tmux switch-client -c /dev/ttys001 -t agentdeck_Docs-site_00000001\n"],
+    ["press:5 did not focus Docs site", "session focus 00000001-1700000001 --attach\n"],
+    ["hold did not focus Auth service", "session focus 00000000-1700000000 --attach\n"],
   ];
   for (const [msg, line] of expect) if (!calls.includes(line)) problems.push(msg);
-  if (calls.includes("--attach")) problems.push("unexpected --attach (a terminal was attached)");
+  if (calls.includes("switch-client")) problems.push("switched with tmux directly, which doesn't mark the session seen");
+  // Both are `waiting`: Billing (key 1) is unseen, Search (key 7) has a viewer.
+  if (!svgOf(images.key1).includes(">DONE<")) problems.push("key 1 (unseen) should be done");
+  if (!svgOf(images.key7).includes(">IDLE<")) problems.push("key 7 (being viewed) should be idle");
   if ((calls.match(/detach-client/g) ?? []).length !== 1) problems.push("expected exactly one detach");
   if (alerts.length) problems.push(`unexpected alerts: ${alerts.join(",")}`);
 }

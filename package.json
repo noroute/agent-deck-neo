@@ -4,7 +4,7 @@
   "description": "Stream Deck Neo plugin showing agent-deck session status",
   "private": true,
   "scripts": {
-    "test": "node test/mock-host.mjs",
+    "test": "node test/seen.mjs && node test/mock-host.mjs",
     "build": "node build.mjs",
     "validate": "streamdeck validate plugin/local.agentzero.agentdeck.sdPlugin",
     "check": "npm run build && npm run validate && npm test",

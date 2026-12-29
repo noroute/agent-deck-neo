@@ -6,8 +6,8 @@ Shows your [agent-deck](https://github.com/asheshgoplani/agent-deck) sessions on
 |---|---|
 | Pink, blinking | The agent is blocked on you: a permission dialog or question menu is open |
 | Yellow | Working (`running`, including background work) |
-| Green | Waiting: finished its turn and you haven't looked yet |
-| Black | Idle (already seen), stopped, or error. Errors have a red label: `AUTH`, `USAGE LIMIT`, `MODEL DOWN`, `EXITED`, `ERROR` |
+| Green | Done: finished its turn and you haven't looked yet |
+| Black | Idle (already seen, or it finished while you had it open), stopped, or error. Errors have a red label: `AUTH`, `USAGE LIMIT`, `MODEL DOWN`, `EXITED`, `ERROR` |
 
 A blue ring means a terminal is attached to that session right now. The Infobar summary shows "1 needs you", "2 ready to review", "3 working", or **Agent Zero** when nothing is waiting on you.
 
@@ -33,8 +33,7 @@ To show more than 8 sessions, put keys on a second Neo page and set their **Sess
 ## Controls
 
 - **Press:** open that session.
-  - If your terminal is already inside an agent-deck session, it switches in place (`tmux switch-client`).
-  - Otherwise the agent-deck TUI is asked to attach it (`agent-deck session focus <id> --attach`), exactly as if you had pressed Enter on it.
+  - The plugin runs `agent-deck session focus <id> --attach`. If your terminal is already inside an agent-deck session, it switches in place; otherwise the TUI attaches it, as if you had pressed Enter on it. Either way the session counts as seen, so a green key turns black.
   - Stopped or errored sessions are never restarted. They are selected in the TUI; if you're inside a session, your terminal first detaches back to the TUI (like Ctrl+Q) so you land with the cursor on it.
 - **Hold (about half a second):** jump to the session that needs you most: blocked ones first, then waiting ones, oldest first.
 
@@ -47,7 +46,7 @@ Status mapping (`status` / `substate` from `list --json`):
 | agent-deck | Key |
 |---|---|
 | `waiting` + `interactive-menu` | needs you |
-| `waiting` | done |
+| `waiting` | done, or idle if a terminal is attached (or was, since the turn ended) |
 | `running`, `starting` | working |
 | `idle` | idle |
 | `error`, or `usage-limit` on any status | error |

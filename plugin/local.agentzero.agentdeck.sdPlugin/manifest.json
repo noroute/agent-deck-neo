@@ -2,7 +2,7 @@
   "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
   "UUID": "local.agentzero.agentdeck",
   "Name": "Agent Deck Neo",
-  "Version": "0.1.0.0",
+  "Version": "0.1.1.0",
   "Author": "you",
   "Description": "Live status of every agent-deck session on your Stream Deck Neo. Colour-coded by agent state; press to jump to that session.",
   "Category": "Agent Deck Neo",
@@ -10,7 +10,7 @@
   "Icon": "imgs/plugin",
   "CodePath": "bin/plugin.js",
   "Nodejs": {
-    "Version": "20",
+    "Version": "24",
     "Debug": "enabled"
   },
   "SDKVersion": 3,

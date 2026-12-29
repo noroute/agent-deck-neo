@@ -45,7 +45,7 @@ function run(bin, args, env, timeoutMs = 5000) {
 
 // Coarse agent-deck status + substate -> the key colour states.
 //   waiting = finished, not yet looked at; with an open menu it is blocked on you.
-//   idle    = waiting that you have already seen.
+//   idle    = waiting that you have already seen (see also SeenTracker).
 export function keyStatus(s) {
   switch (s.status) {
     case "waiting":
@@ -67,7 +67,28 @@ export function keyStatus(s) {
   }
 }
 
+// agent-deck only marks a session seen at the moment you attach to it, so a turn
+// that ends while you are already in the session stays `waiting`. Treat that as
+// seen, and remember it for that turn after you leave the session.
+export class SeenTracker {
+  turns = new Map(); // session id -> waiting_since of the turn that was seen
+
+  apply(list) {
+    const next = new Map();
+    const out = list.map((s) => {
+      if (s.status !== "done") return s;
+      if (!s.viewers && this.turns.get(s.id) !== s.waitingSince) return s;
+      next.set(s.id, s.waitingSince);
+      return { ...s, status: "idle" };
+    });
+    this.turns = next;
+    return out;
+  }
+}
+
 export class AgentDeckClient {
+  seen = new SeenTracker();
+
   constructor() {
     this.configure({});
     this.groupOrder = [];
@@ -119,7 +140,7 @@ export class AgentDeckClient {
       return i < 0 ? order.length : i;
     };
     const wanted = String(group ?? "").trim().toLowerCase();
-    return list
+    const sessions = list
       .map((s, i) => ({ s, i }))
       .filter(({ s }) => !s.archived)
       .filter(({ s }) => !wanted || String(s.group ?? "").toLowerCase() === wanted || String(s.group ?? "").toLowerCase().startsWith(wanted + "/"))
@@ -134,9 +155,12 @@ export class AgentDeckClient {
         status: keyStatus(s),
         tmuxSession: s.tmux_session ?? null,
         viewers: (s.viewers ?? []).length,
+        waitingSince: s.waiting_since ?? s.last_activity_at ?? "",
         lastActivity: Date.parse(s.last_activity_at ?? "") || 0,
         sortKey: [rank(s.group ?? ""), i],
-      }))
+      }));
+    // Before the hideDead filter and numbering, so every session is tracked.
+    return this.seen.apply(sessions)
       .filter((s) => !hideDead || !["error", "stopped"].includes(s.rawStatus))
       .sort((a, b) => a.sortKey[0] - b.sortKey[0] || a.sortKey[1] - b.sortKey[1])
       .map((s, i) => ({ ...s, number: i + 1 }));
@@ -158,26 +182,22 @@ export class AgentDeckClient {
       .sort((a, b) => b.activity - a.activity)[0] ?? null;
   }
 
-  // Bring a session up. The TUI only reads focus requests while its list is on
-  // screen; while a session is attached the TUI is suspended in `tmux attach`.
-  //   live + inside a session -> switch that terminal over in place.
-  //   dead + inside a session -> queue a select, then detach (like Ctrl+Q) so
-  //                              the TUI comes back with the cursor on it.
-  //   not inside a session    -> ask the TUI to attach (live) or select (dead).
+  // Bring a session up.
+  //   live -> `session focus --attach`: switches the attached terminal in place
+  //           and marks the session seen; with none attached, the TUI attaches it.
+  //   dead -> queue a select. The TUI only reads it while its list is on screen,
+  //           so if a terminal is inside a session, detach it (like Ctrl+Q).
   async focus(s) {
     const live = !["error", "stopped"].includes(s.rawStatus) && !!s.tmuxSession;
+    if (live) {
+      await this.cli(["session", "focus", s.id, "--attach"]);
+      return "attach";
+    }
     const client = await this.attachedClient();
-    if (client && live) {
-      if (client.session === s.tmuxSession) return "already there";
-      await run(this.tmux, ["switch-client", "-c", client.tty, "-t", s.tmuxSession], this.env, 2000);
-      return "switched";
-    }
-    await this.cli(["session", "focus", s.id, ...(live ? ["--attach"] : [])]);
-    if (client) {
-      await run(this.tmux, ["detach-client", "-t", client.tty], this.env, 2000);
-      return "detached to TUI, select";
-    }
-    return live ? "attach" : "select";
+    await this.cli(["session", "focus", s.id]);
+    if (!client) return "select";
+    await run(this.tmux, ["detach-client", "-t", client.tty], this.env, 2000);
+    return "detached to TUI, select";
   }
 }
 
